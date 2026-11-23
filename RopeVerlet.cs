@@ -1,10 +1,13 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 public partial class RopeVerlet : Node2D
 {
 	// Called every frame. 'delta' is the elapsed time since the previous frame.
+	
+	[Export] CollisionShape2D TestShape;
 	
 	[ExportGroup("Rope")]
 	[Export] private int _numOfRopeSegments = 50;
@@ -21,11 +24,14 @@ public partial class RopeVerlet : Node2D
 	[ExportGroup("Constraints")]
 	[Export] private int _numOfConstraintRuns = 50;
 	
-	// [ExportGroup("Optimizations")]
-	// [Export] private int _collisionSegmentInterval = 2;
+	[ExportGroup("Optimizations")]
+	[Export] private int _collisionSegmentInterval = 2;
+	
+	
 	
 	
 	private List<RopeSegment> _ropeSegments = [];
+	private List<CollisionShape2D> _collisionShapes = [];
 	
 	private Vector2 _ropeStartPoint;
 	
@@ -39,12 +45,25 @@ public partial class RopeVerlet : Node2D
 		AddChild(line2D);
 		
 		_ropeStartPoint = GetGlobalMousePosition();
-
+		
+		// Create rope
 		for (int i = 0; i < _numOfRopeSegments; i++)
 		{
 			_ropeSegments.Add(new RopeSegment(_ropeStartPoint));
 			_ropeStartPoint.Y += _ropeSegmentLength;
 		}
+
+		// Add collision areas to list of coordinates
+
+		foreach (Node child in FindChildren("CollisionShape2D"))
+		{
+			if (child is CollisionShape2D collisionShape)
+			{
+				_collisionShapes.Add(collisionShape);
+			}
+		}
+		
+		GetChildren();
 		
 	}
 	
@@ -59,10 +78,10 @@ public partial class RopeVerlet : Node2D
 		{
 			ApplyConstraints();
 
-			// if ( i % _collisionSegmentInterval == 0)
-			// {
-			// 	HandleCollisions();
-			// }
+			if ( i % _collisionSegmentInterval == 0)
+			{
+				HandleCollisions();
+			}
 		}
 		
 		DrawRope();
@@ -129,22 +148,48 @@ public partial class RopeVerlet : Node2D
 	}
 	
 	
-	// private void HandleCollisions()
-	// {
-	// 	for (int i = 1; i < _ropeSegments.Count; i++)
-	// 	{
-	// 		RopeSegment segment = _ropeSegments[i];
-	// 		Vector2 velocity = segment.CurrentPosition - segment.OldPosition;
+	private void HandleCollisions()
+	{
+		var stateSpace = GetWorld2D().DirectSpaceState;
+		
+		for (int i = 1; i < _ropeSegments.Count; i++)
+		{
+			RopeSegment segment = _ropeSegments[i];
+			Vector2 velocity = segment.CurrentPosition - segment.OldPosition;
 			
-	// 		// Get overlapping areas
+			var query = new PhysicsPointQueryParameters2D
+			{
+				Position = segment.CurrentPosition,
+				CollideWithAreas = true,
+				CollideWithBodies = true,
+			};
 			
-	// 		// if find closest segment to overlapping area
-	// 		// calculate distance from segment to overlapping area
+			var collisions = stateSpace.IntersectPoint(query);
+
+			// foreach (var dictionary in collisions)
+			// {
+			// 	Vector2 normal = (Vector2)dictionary["normal"];
+			// 	GD.Print(normal);
+			// }
 			
-	// 		// if the distance is less than the collision radius
-	// 		// 
-	// 	}
-	// }
+			
+			
+			
+			
+			
+			if (collisions.Count > 0)
+			{
+				GD.Print("Collision Detected");
+			}
+
+			// if (collisions["normal"] == new Vector2(0,0))
+			// {
+				
+			// }
+			
+			
+		}
+	}
 	
 	
 	
@@ -159,4 +204,13 @@ public partial class RopeVerlet : Node2D
 			OldPosition = pos;
 		}
 	}
+	
+	// public struct CollisionArea
+	// {
+	// 	public Vector2 Coordinates;
+	// 	public Vector2 Area;
+	// 	public float Rotation;	// Radians
+		
+		
+	// }
 }

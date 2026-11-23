@@ -12,7 +12,7 @@ config_version=5
 
 config/name="verlet integration test"
 run/main_scene="uid://b6pd767igrthm"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]
