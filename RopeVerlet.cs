@@ -16,7 +16,7 @@ public partial class RopeVerlet : Node2D
 	[ExportGroup("Physics")]
 	[Export] private Vector2 _gravityForce = new(0f, 10f);
 	[Export] private float _dampingFactor = 0.99f;
-	// [Export] private float _collisionRadius = 0.1f;
+	[Export] private float _collisionRadius = 0.1f;
 	// [Export] private float _bounceFactor = 0.1f;
 	// [Export] private float _correctionClampAmount = 0.1f;
 	
@@ -151,43 +151,66 @@ public partial class RopeVerlet : Node2D
 	private void HandleCollisions()
 	{
 		var stateSpace = GetWorld2D().DirectSpaceState;
+		var collisionShape = new CircleShape2D()
+		{
+			Radius = _collisionRadius,
+		};
+		
 		
 		for (int i = 1; i < _ropeSegments.Count; i++)
 		{
 			RopeSegment segment = _ropeSegments[i];
 			Vector2 velocity = segment.CurrentPosition - segment.OldPosition;
 			
-			var query = new PhysicsPointQueryParameters2D
+			
+			var query = new PhysicsShapeQueryParameters2D
 			{
-				Position = segment.CurrentPosition,
 				CollideWithAreas = true,
 				CollideWithBodies = true,
+				// Margin = _collisionRadius,
+				// Motion = velocity,
+				Shape = collisionShape,
+				Transform = new Transform2D(0, segment.CurrentPosition)
 			};
 			
-			var collisions = stateSpace.IntersectPoint(query);
+			var collisions = stateSpace.GetRestInfo(query);
 
-			// foreach (var dictionary in collisions)
+			if (!collisions.ContainsKey("linear_velocity") || !collisions.ContainsKey("normal"))
+			{
+				continue;
+			}
+			
+			segment.OldPosition = segment.CurrentPosition;
+			segment.CurrentPosition += (Vector2)collisions["linear_velocity"] * (Vector2)collisions["normal"];
+			_ropeSegments[i] = segment;
+			
+			
+			
+			// if (collisions.ContainsKey("normal"))
 			// {
-			// 	Vector2 normal = (Vector2)dictionary["normal"];
+			// 	Vector2 normal = (Vector2)collisions["normal"];
 			// 	GD.Print(normal);
 			// }
 			
 			
+			// Working Intersect Ray
+			// but it doesnt say how much the segment is intersecting
 			
-			
-			
-			
-			if (collisions.Count > 0)
-			{
-				GD.Print("Collision Detected");
-			}
-
-			// if (collisions["normal"] == new Vector2(0,0))
+			// var query = new PhysicsRayQueryParameters2D
 			// {
-				
+			// 	From = segment.OldPosition,
+			// 	To = segment.CurrentPosition,
+			// 	CollideWithAreas = true,
+			// 	CollideWithBodies = true,
+			// };
+			
+			// var collisions = stateSpace.IntersectRay(query);
+			
+			// if (collisions.ContainsKey("normal"))
+			// {
+			// 	Vector2 normal = (Vector2)collisions["normal"];
+			// 	GD.Print(normal);
 			// }
-			
-			
 		}
 	}
 	
