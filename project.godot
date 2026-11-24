@@ -15,6 +15,10 @@ run/main_scene="uid://b6pd767igrthm"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[debug]
+
+settings/physics_ticks_per_second=120
+
 [display]
 
 window/stretch/mode="canvas_items"

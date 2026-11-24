@@ -1,13 +1,10 @@
 using Godot;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 
 public partial class RopeVerlet : Node2D
 {
 	[ExportGroup("Rope")]
-	[Export] private int   _numRopeSegments = 100;
-	[Export] private float _ropeSegmentLength = 10.0f;
+	[Export] private int   _numRopeSegments = 1000;
+	[Export] private float _ropeSegmentLength = 1.0f;
 	[Export] private float _ropeWidth         = 5.0f;
 	[Export] private float _ropeElacticity	  = 0.8f;			// Higher = more elastic
 	[Export] private Color _ropeColor         = Colors.Yellow;
@@ -22,20 +19,31 @@ public partial class RopeVerlet : Node2D
 	
 	[ExportGroup("Constraints")]
 	[Export] private int _numOfConstraintRuns  = 10;
-	[Export] private int _collisionInterval = 2;
 	
 	
 	private RopeSegment[] _ropeSegments;
 	private CircleShape2D _collisionShape;
 	private PhysicsShapeQueryParameters2D _collisionQuery;
 	
-	private readonly Vector2[] _polygonPoints = new Vector2[4];
 	private Vector2 _ropeStartPoint;
+	private Vector2 _ropeTargetPosition;
+	private Line2D line;
 	
 	
 	
 	public override void _Ready()
 	{
+        line = new Line2D
+        {
+            Width = _ropeWidth,
+			DefaultColor = _ropeColor,
+			BeginCapMode = Line2D.LineCapMode.Round,
+			EndCapMode = Line2D.LineCapMode.Round,
+			JointMode = Line2D.LineJointMode.Round,
+			Antialiased = true,
+        };
+        AddChild(line);
+		
 		_ropeSegments = new RopeSegment[_numRopeSegments];
 		
 		_ropeStartPoint = GetGlobalMousePosition();
@@ -59,63 +67,34 @@ public partial class RopeVerlet : Node2D
 	
 	public override void _PhysicsProcess(double delta)
 	{
-		Simulate(delta);
+		_ropeTargetPosition = GetGlobalMousePosition();
+		
+		SimulateRope(delta);
 		
 		for (int i = 0; i < _numOfConstraintRuns; i++)
 		{
 			ApplyConstraints();
-			
-			if (i % _collisionInterval == 0)
-			{
-				HandleCollisions();
-			}
+			HandleCollisions();
 		}
 		
-		QueueRedraw();
+		DrawRope();
 	}
-
-
-    public override void _Draw()
-    {
-        DrawRope();
-    }
 	
 	
 	
 	private void DrawRope()
 	{
-		for (int i = 0; i < _numRopeSegments - 1; i++)
-		{
-			Vector2 segmentA = _ropeSegments[i].CurrentPosition;
-			Vector2 segmentB = _ropeSegments[i+1].CurrentPosition;
-			
-			Vector2 difference = segmentB - segmentA;
-			if (difference == Vector2.Zero)
-			{
-				continue;
-			}
-			
-			Vector2 normal = difference.Normalized().Orthogonal();
-			Vector2 offset = normal * (_ropeWidth * 0.5f);
-			
-			_polygonPoints[0] = segmentA + offset;
-			_polygonPoints[1] = segmentB + offset;
-			_polygonPoints[2] = segmentB - offset;
-			_polygonPoints[3] = segmentA - offset;
-			
-			DrawColoredPolygon(_polygonPoints, _ropeColor);
-		}
+		line.ClearPoints();
 		
-		
-		foreach (RopeSegment segment in _ropeSegments)
+		for (int i = 0; i < _numRopeSegments; i++)
 		{
-			DrawCircle(segment.CurrentPosition, _ropeWidth / 2, _ropeColor);
+			line.AddPoint(_ropeSegments[i].CurrentPosition);
 		}
 	}
 	
 	
 	
-	private void Simulate(double delta)
+	private void SimulateRope(double delta)
 	{
 		for (int i = 0; i < _numRopeSegments; i++)
 		{
@@ -131,11 +110,9 @@ public partial class RopeVerlet : Node2D
 	
 	private void ApplyConstraints()
 	{
-		// Keep first segment attached to mouse
-		RopeSegment firstSegment = _ropeSegments[0];
-		firstSegment.CurrentPosition = GetGlobalMousePosition();
-		_ropeSegments[0] = firstSegment;
-
+		ref RopeSegment firstSegment = ref _ropeSegments[0];
+		firstSegment.CurrentPosition = _ropeTargetPosition;
+		
 		for (int i = 0; i < _numRopeSegments - 1; i++)
 		{
 			ref RopeSegment currentSegment = ref _ropeSegments[i];
@@ -148,7 +125,7 @@ public partial class RopeVerlet : Node2D
 			
 			Vector2 changeDirection = differenceVector.Normalized();
 			Vector2 changeVector    = changeDirection * difference;
-
+			
 			if (i != 0)
 			{
 				currentSegment.CurrentPosition -= changeVector * _ropeElacticity;
