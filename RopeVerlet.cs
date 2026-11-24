@@ -138,40 +138,40 @@ public partial class RopeVerlet : Node2D
 			
 			var query = new PhysicsShapeQueryParameters2D
 			{
-				Shape = _collisionShape,
 				Transform = new Transform2D(0, segment.CurrentPosition),
+				Shape = _collisionShape,
 				CollideWithAreas = true,
 				CollideWithBodies = true
 			};
 			
-			var colliders = stateSpace.IntersectShape(query);
+			
+			var collisions = stateSpace.CollideShape(query);
 
-			foreach (var collider in colliders)
+			if (collisions.Count < 1)
 			{
-				var collisionInfo = stateSpace.GetRestInfo(query);
-
-				if (!collisionInfo.ContainsKey("normal"))
-				{
-					continue;
-				}
-				
-				Vector2 normal = (Vector2)collisionInfo["normal"];
-				Vector2 closestPoint = (Vector2)collisionInfo["point"];
-				
-				float distance = (segment.CurrentPosition - closestPoint).Length();
-
-				if (distance >= _collisionRadius)
-				{
-					continue;
-				}
-				
-				float depth = _collisionRadius - distance;
-				segment.CurrentPosition += normal * depth;
-				
-				velocity = velocity.Bounce(normal) * _bounceFactor;
-				
-				query.Transform = new Transform2D(0, segment.CurrentPosition);
+				continue;
 			}
+			
+			Vector2 circlePoint = collisions[0];
+			Vector2 closestPoint = collisions[1];
+			
+			Vector2 difference = circlePoint - closestPoint;
+			
+			Vector2 normal = difference.Normalized();
+			
+			float distance = (segment.CurrentPosition - closestPoint).Length();
+
+			if (distance >= _collisionRadius)
+			{
+				continue;
+			}
+			
+			float depth = _collisionRadius - distance;
+			segment.CurrentPosition += normal * depth;
+			
+			velocity = velocity.Bounce(normal) * _bounceFactor;
+			
+			query.Transform = new Transform2D(0, segment.CurrentPosition);
 			
 			segment.OldPosition = segment.CurrentPosition - velocity;
 			
