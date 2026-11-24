@@ -6,28 +6,28 @@ using System.Linq;
 public partial class RopeVerlet : Node2D
 {
 	[ExportGroup("Rope")]
-	[Export] private int   _numOfRopeSegments = 100;
+	[Export] private int   _numRopeSegments = 100;
 	[Export] private float _ropeSegmentLength = 10.0f;
 	[Export] private float _ropeWidth         = 5.0f;
+	[Export] private float _ropeElacticity	  = 0.8f;			// Higher = more elastic
 	[Export] private Color _ropeColor         = Colors.Yellow;
 	
 	
 	[ExportGroup("Physics")]
 	[Export] private Vector2 _gravityForce    = new(0f, 10f);
-	[Export] private float   _dampingFactor   = 0.99f;	// lower = more damping / rope reacts slower
+	[Export] private float   _dampingFactor   = 0.99f;			// Lower = more damping / rope reacts slower
 	[Export] private float   _collisionRadius = 3.0f ;
-	[Export] private float   _slidingFactor   = 0.1f ; 	// 0.0 = slippery, 1.0 = sticky
-	[Export] private float   _bounceFactor    = 0.5f ;	// 0.0 = no bounce, 1.0 = very bouncy
-	[Export] private float   _margin 		  = 0.01f;	// margin to prevent snagging
+	[Export] private float   _bounceFactor    = 1.0f ;			// 0.0 = no bounce, 1.0 = very bouncy
 	
 	
 	[ExportGroup("Constraints")]
-	[Export] private int _numOfConstraintRuns = 10;
+	[Export] private int _numOfConstraintRuns  = 10;
+	[Export] private int _collisionInterval = 2;
 	
 	
-	
-	private List<RopeSegment> _ropeSegments = [];
+	private RopeSegment[] _ropeSegments;
 	private CircleShape2D _collisionShape;
+	private PhysicsShapeQueryParameters2D _collisionQuery;
 	
 	private readonly Vector2[] _polygonPoints = new Vector2[4];
 	private Vector2 _ropeStartPoint;
@@ -36,27 +36,39 @@ public partial class RopeVerlet : Node2D
 	
 	public override void _Ready()
 	{
+		_ropeSegments = new RopeSegment[_numRopeSegments];
+		
 		_ropeStartPoint = GetGlobalMousePosition();
 		_collisionShape = new CircleShape2D() { Radius = _collisionRadius };
+		_collisionQuery = new PhysicsShapeQueryParameters2D
+		{
+			Shape = _collisionShape,
+			CollideWithAreas = true,
+			CollideWithBodies = true
+		};
 		
 		// Create rope
-		for (int i = 0; i < _numOfRopeSegments; i++)
+		for (int i = 0; i < _numRopeSegments; i++)
 		{
-			_ropeSegments.Add(new RopeSegment(_ropeStartPoint));
+			_ropeSegments[i] = new RopeSegment(_ropeStartPoint);
 			_ropeStartPoint.Y += _ropeSegmentLength;
 		}
 		
 	}
 	
 	
-	public override void _Process(double delta)
+	public override void _PhysicsProcess(double delta)
 	{
 		Simulate(delta);
-
+		
 		for (int i = 0; i < _numOfConstraintRuns; i++)
 		{
 			ApplyConstraints();
-			HandleCollisions();
+			
+			if (i % _collisionInterval == 0)
+			{
+				HandleCollisions();
+			}
 		}
 		
 		QueueRedraw();
@@ -72,7 +84,7 @@ public partial class RopeVerlet : Node2D
 	
 	private void DrawRope()
 	{
-		for (int i = 0; i < _ropeSegments.Count - 1; i++)
+		for (int i = 0; i < _numRopeSegments - 1; i++)
 		{
 			Vector2 segmentA = _ropeSegments[i].CurrentPosition;
 			Vector2 segmentB = _ropeSegments[i+1].CurrentPosition;
@@ -105,15 +117,14 @@ public partial class RopeVerlet : Node2D
 	
 	private void Simulate(double delta)
 	{
-		for (int i = 0; i < _ropeSegments.Count; i++)
+		for (int i = 0; i < _numRopeSegments; i++)
 		{
-			RopeSegment segment = _ropeSegments[i];
+			ref RopeSegment segment = ref _ropeSegments[i];
 			Vector2 velocity = (segment.CurrentPosition - segment.OldPosition) * _dampingFactor;
 			
 			segment.OldPosition = segment.CurrentPosition;
 			segment.CurrentPosition += velocity;
 			segment.CurrentPosition += _gravityForce * (float)delta;
-			_ropeSegments[i] = segment;
 		}
 	}
 	
@@ -125,29 +136,28 @@ public partial class RopeVerlet : Node2D
 		firstSegment.CurrentPosition = GetGlobalMousePosition();
 		_ropeSegments[0] = firstSegment;
 
-		for (int i = 0; i < _numOfRopeSegments - 1; i++)
+		for (int i = 0; i < _numRopeSegments - 1; i++)
 		{
-			RopeSegment currentSegment = _ropeSegments[i];
-			RopeSegment nextSegment = _ropeSegments[i + 1];
+			ref RopeSegment currentSegment = ref _ropeSegments[i];
+			ref RopeSegment nextSegment    = ref _ropeSegments[i + 1];
 			
-			float distance = (currentSegment.CurrentPosition - nextSegment.CurrentPosition).Length();
-			float difference = (distance - _ropeSegmentLength); // diff > 0 = too streched, diff < 0 = too compact
+			Vector2 differenceVector = currentSegment.CurrentPosition - nextSegment.CurrentPosition;
 			
-			Vector2 changeDirection = (currentSegment.CurrentPosition - nextSegment.CurrentPosition).Normalized();
-			Vector2 changeVector = changeDirection * difference;
+			float distance   = differenceVector.Length();
+			float difference = distance - _ropeSegmentLength; // diff > 0 = too streched, diff < 0 = too compact
+			
+			Vector2 changeDirection = differenceVector.Normalized();
+			Vector2 changeVector    = changeDirection * difference;
 
 			if (i != 0)
 			{
-				currentSegment.CurrentPosition -= (changeVector * 0.5f);
-				nextSegment.CurrentPosition += (changeVector * 0.5f);
+				currentSegment.CurrentPosition -= changeVector * _ropeElacticity;
+				nextSegment.CurrentPosition    += changeVector * _ropeElacticity;
 			}
 			else
 			{
 				nextSegment.CurrentPosition += changeVector;
 			}
-			
-			_ropeSegments[i] = currentSegment;
-			_ropeSegments[i + 1] = nextSegment;
 		}
 	}
 	
@@ -156,60 +166,46 @@ public partial class RopeVerlet : Node2D
 	{
 		var stateSpace = GetWorld2D().DirectSpaceState;
 		
-		for (int i = 1; i < _ropeSegments.Count; i++)
+		for (int i = 1; i < _numRopeSegments; i++)
 		{
-			RopeSegment segment = _ropeSegments[i];
-			
+			ref RopeSegment segment = ref _ropeSegments[i];
 			Vector2 velocity = segment.CurrentPosition - segment.OldPosition;
 			
-			var query = new PhysicsShapeQueryParameters2D
-			{
-				Transform = new Transform2D(0, segment.CurrentPosition),
-				Shape = _collisionShape,
-				CollideWithAreas = true,
-				CollideWithBodies = true
-			};
 			
+			_collisionQuery.Transform = new Transform2D(0, segment.CurrentPosition);
+			var collisions = stateSpace.CollideShape(_collisionQuery);
 			
-			var collisions = stateSpace.CollideShape(query);
-
 			if (collisions.Count < 2)
 			{
 				continue;
 			}
+			
 			
 			Vector2 circlePoint = collisions[0];
 			Vector2 closestPoint = collisions[1];
 			
 			Vector2 difference = closestPoint - circlePoint;
 			Vector2 normal = difference.Normalized();
-
+			
 			if (normal == Vector2.Zero)
 			{
 				continue;
 			}
 			
+			
 			velocity = velocity.Bounce(normal) * _bounceFactor;
 			
 			segment.CurrentPosition += difference;
 			segment.OldPosition = segment.CurrentPosition - velocity;
-			
-			_ropeSegments[i] = segment;
 		}
 	}
 	
 	
 	
-	public struct RopeSegment
-	{
-		public Vector2 CurrentPosition;
-		public Vector2 OldPosition;
-		
-		public RopeSegment(Vector2 pos)
-		{
-			CurrentPosition = pos;
-			OldPosition = pos;
-		}
-	}
+	public struct RopeSegment(Vector2 pos)
+    {
+		public Vector2 CurrentPosition = pos;
+		public Vector2 OldPosition = pos;
+    }
 	
 }
