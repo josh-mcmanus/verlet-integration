@@ -5,10 +5,6 @@ using System.Linq;
 
 public partial class RopeVerlet : Node2D
 {
-	// Called every frame. 'delta' is the elapsed time since the previous frame.
-	
-	[Export] CollisionShape2D TestShape;
-	
 	[ExportGroup("Rope")]
 	[Export] private int _numOfRopeSegments = 50;
 	[Export] private float _ropeSegmentLength = 10.0f;
@@ -24,14 +20,9 @@ public partial class RopeVerlet : Node2D
 	[ExportGroup("Constraints")]
 	[Export] private int _numOfConstraintRuns = 50;
 	
-	[ExportGroup("Optimizations")]
-	[Export] private int _collisionSegmentInterval = 2;
-	
-	
 	
 	
 	private List<RopeSegment> _ropeSegments = [];
-	private List<CollisionShape2D> _collisionShapes = [];
 	
 	private Vector2 _ropeStartPoint;
 	
@@ -52,18 +43,6 @@ public partial class RopeVerlet : Node2D
 			_ropeSegments.Add(new RopeSegment(_ropeStartPoint));
 			_ropeStartPoint.Y += _ropeSegmentLength;
 		}
-
-		// Add collision areas to list of coordinates
-
-		foreach (Node child in FindChildren("CollisionShape2D"))
-		{
-			if (child is CollisionShape2D collisionShape)
-			{
-				_collisionShapes.Add(collisionShape);
-			}
-		}
-		
-		GetChildren();
 		
 	}
 	
@@ -77,11 +56,7 @@ public partial class RopeVerlet : Node2D
 		for (int i = 0; i < _numOfConstraintRuns; i++)
 		{
 			ApplyConstraints();
-
-			if ( i % _collisionSegmentInterval == 0)
-			{
-				HandleCollisions();
-			}
+			HandleCollisions();
 		}
 		
 		DrawRope();
@@ -160,60 +135,36 @@ public partial class RopeVerlet : Node2D
 		for (int i = 1; i < _ropeSegments.Count; i++)
 		{
 			RopeSegment segment = _ropeSegments[i];
-			Vector2 velocity = segment.CurrentPosition - segment.OldPosition;
-			
+			Vector2 motion = segment.CurrentPosition - segment.OldPosition;
 			
 			var query = new PhysicsShapeQueryParameters2D
 			{
 				CollideWithAreas = true,
 				CollideWithBodies = true,
-				// Margin = _collisionRadius,
-				// Motion = velocity,
 				Shape = collisionShape,
-				Transform = new Transform2D(0, segment.CurrentPosition)
+				Motion = motion,
+				Transform = new Transform2D(0, segment.OldPosition)
 			};
 			
-			var collisions = stateSpace.GetRestInfo(query);
-
-			if (!collisions.ContainsKey("linear_velocity") || !collisions.ContainsKey("normal"))
+			var collision = stateSpace.CastMotion(query);
+			
+			// No collision detected
+			if (collision[0] == 1.0f && collision[1] == 1.0f)
 			{
 				continue;
 			}
 			
+			// GD.Print($"{collision[0]}, {collision[1]}");
+			
+			float safeProportion = collision[0];
+			
+			segment.CurrentPosition = segment.OldPosition + motion * safeProportion;
+			
 			segment.OldPosition = segment.CurrentPosition;
-			segment.CurrentPosition += (Vector2)collisions["linear_velocity"] * (Vector2)collisions["normal"];
 			_ropeSegments[i] = segment;
 			
-			
-			
-			// if (collisions.ContainsKey("normal"))
-			// {
-			// 	Vector2 normal = (Vector2)collisions["normal"];
-			// 	GD.Print(normal);
-			// }
-			
-			
-			// Working Intersect Ray
-			// but it doesnt say how much the segment is intersecting
-			
-			// var query = new PhysicsRayQueryParameters2D
-			// {
-			// 	From = segment.OldPosition,
-			// 	To = segment.CurrentPosition,
-			// 	CollideWithAreas = true,
-			// 	CollideWithBodies = true,
-			// };
-			
-			// var collisions = stateSpace.IntersectRay(query);
-			
-			// if (collisions.ContainsKey("normal"))
-			// {
-			// 	Vector2 normal = (Vector2)collisions["normal"];
-			// 	GD.Print(normal);
-			// }
 		}
 	}
-	
 	
 	
 	public struct RopeSegment
@@ -228,12 +179,4 @@ public partial class RopeVerlet : Node2D
 		}
 	}
 	
-	// public struct CollisionArea
-	// {
-	// 	public Vector2 Coordinates;
-	// 	public Vector2 Area;
-	// 	public float Rotation;	// Radians
-		
-		
-	// }
 }
