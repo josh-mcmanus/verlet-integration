@@ -11,9 +11,11 @@ public partial class RopeVerlet : Node2D
 	
 	[ExportGroup("Physics")]
 	[Export] private Vector2 _gravityForce = new(0f, 10f);
-	[Export] private float _dampingFactor = 0.99f;
-	[Export] private float _collisionRadius = 0.1f;
-	// [Export] private float _bounceFactor = 0.1f;
+	[Export] private float _dampingFactor   = 0.99f;
+	[Export] private float _collisionRadius = 3.0f ;
+	[Export] private float _slidingFactor   = 0.1f ; 	// 0.0 = slippery, 1.0 = sticky
+	[Export] private float _bounceFactor    = 0.1f ;	// 0.0 = no bounce, 1.0 = very bouncy
+	[Export] private float _margin			= 0.01f;	// margin to prevent snagging
 	// [Export] private float _correctionClampAmount = 0.1f;
 	
 	
@@ -25,6 +27,7 @@ public partial class RopeVerlet : Node2D
 	private List<RopeSegment> _ropeSegments = [];
 	
 	private Vector2 _ropeStartPoint;
+	private CircleShape2D _collisionShape;
 	
 	private Line2D line2D;
 	
@@ -36,6 +39,7 @@ public partial class RopeVerlet : Node2D
 		AddChild(line2D);
 		
 		_ropeStartPoint = GetGlobalMousePosition();
+		_collisionShape = new CircleShape2D() { Radius = _collisionRadius };
 		
 		// Create rope
 		for (int i = 0; i < _numOfRopeSegments; i++)
@@ -60,9 +64,8 @@ public partial class RopeVerlet : Node2D
 		}
 		
 		DrawRope();
-		
-		
 	}
+	
 	
 	private void Simulate(double delta)
 	{
@@ -126,43 +129,53 @@ public partial class RopeVerlet : Node2D
 	private void HandleCollisions()
 	{
 		var stateSpace = GetWorld2D().DirectSpaceState;
-		var collisionShape = new CircleShape2D()
-		{
-			Radius = _collisionRadius,
-		};
-		
 		
 		for (int i = 1; i < _ropeSegments.Count; i++)
 		{
 			RopeSegment segment = _ropeSegments[i];
-			Vector2 motion = segment.CurrentPosition - segment.OldPosition;
+			
+			Vector2 velocity = segment.CurrentPosition - segment.OldPosition;
 			
 			var query = new PhysicsShapeQueryParameters2D
 			{
+				Shape = _collisionShape,
+				Transform = new Transform2D(0, segment.CurrentPosition),
 				CollideWithAreas = true,
-				CollideWithBodies = true,
-				Shape = collisionShape,
-				Motion = motion,
-				Transform = new Transform2D(0, segment.OldPosition)
+				CollideWithBodies = true
 			};
 			
-			var collision = stateSpace.CastMotion(query);
-			
-			// No collision detected
-			if (collision[0] == 1.0f && collision[1] == 1.0f)
+			var colliders = stateSpace.IntersectShape(query);
+
+			foreach (var collider in colliders)
 			{
-				continue;
+				var collisionInfo = stateSpace.GetRestInfo(query);
+
+				if (!collisionInfo.ContainsKey("normal"))
+				{
+					continue;
+				}
+				
+				Vector2 normal = (Vector2)collisionInfo["normal"];
+				Vector2 closestPoint = (Vector2)collisionInfo["point"];
+				
+				float distance = (segment.CurrentPosition - closestPoint).Length();
+
+				if (distance >= _collisionRadius)
+				{
+					continue;
+				}
+				
+				float depth = _collisionRadius - distance;
+				segment.CurrentPosition += normal * depth;
+				
+				velocity = velocity.Bounce(normal) * _bounceFactor;
+				
+				query.Transform = new Transform2D(0, segment.CurrentPosition);
 			}
 			
-			// GD.Print($"{collision[0]}, {collision[1]}");
+			segment.OldPosition = segment.CurrentPosition - velocity;
 			
-			float safeProportion = collision[0];
-			
-			segment.CurrentPosition = segment.OldPosition + motion * safeProportion;
-			
-			segment.OldPosition = segment.CurrentPosition;
 			_ropeSegments[i] = segment;
-			
 		}
 	}
 	
