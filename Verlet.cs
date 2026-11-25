@@ -74,13 +74,14 @@ public partial class Verlet : Node2D
 	{
 		_ropeTargetPosition = GetGlobalMousePosition();
 		
+		SimulateRope(delta);
+		
 		// Run constraints multiple times, as A-B-C-... can all affect each other E.g. A and B get closer, but then B is too far from C, then A, then C...
 		for (int i = 0; i < _numConstraintIterations; i++)
 		{
 			Constraints();
 		}
 		
-		SimulateRope(delta);
 		SimulateCollision();
 		
 		DrawRope();
@@ -125,31 +126,10 @@ public partial class Verlet : Node2D
 		{
 			ref RopeSegment segment = ref _ropeSegments[i];
 			
+			Vector2 motion = segment.CurrentPosition - segment.PreviousPosition;
 			
-			_query.Transform = new Transform2D(0, segment.CurrentPosition);
-			
-			
-			// Collision shapes are returned in this array, if it is empty there are no collisions
-			// var intersectShape = stateSpace.IntersectShape(_query);
-			
-			// No collisions detected
-			// if (intersectShape.Count < 1)
-			// {
-			// 	continue;
-			// }
-			
-			
-			// Position of collision
-			// var collideShape = stateSpace.CollideShape(_query);
-			// can return multiple but if using this, just get the first 2 indices as remaning are basically identical to them
-			
-			
-			
-			Vector2 motion = segment.PreviousPosition - segment.CurrentPosition;
-			
-			_query.Motion  = motion;
 			_query.Transform = new Transform2D(0, segment.PreviousPosition);
-			
+			_query.Motion  = motion;
 			
 			var castMotion = stateSpace.CastMotion(_query);
 			
@@ -157,31 +137,53 @@ public partial class Verlet : Node2D
 			float unsafeProportion = castMotion[1];
 			
 			
-			if (safeProportion < 0.001f)
-			{
-				continue;
-			}
-			
 			// No collision
 			if (safeProportion == 1 && unsafeProportion == 1)
 			{
 				continue;
 			}
 			
-			GD.Print($"{safeProportion}, {unsafeProportion}");
 			
-			// Vector2 difference = segment.CurrentPosition - segment.PreviousPosition;
-			Vector2 safeDistance = safeProportion * motion;
+			Vector2 unsafePosition = segment.PreviousPosition + (motion * unsafeProportion);
+			
+			_query.Transform = new Transform2D(0, unsafePosition);
+			_query.Motion  = Vector2.Zero;
+			
+			var restInfo = stateSpace.GetRestInfo(_query);
+			
+			if (!restInfo.ContainsKey("normal"))
+			{
+				continue;
+			}
 			
 			
+			Vector2 normal = (Vector2)restInfo["normal"];
 			
-			// current + (current - prev)
+			Vector2 safePosition = segment.PreviousPosition + (motion * safeProportion);
+			Vector2 remainingMotion = motion * (1.0f - safeProportion);
+			
+			// Remove only the component pointing into the surface
+			float movementIntoSurface = remainingMotion.Dot(normal);
+			
+			// Only cancel out movement if it is moving into the collision object
+			if (movementIntoSurface < 0)
+			{
+				remainingMotion -= movementIntoSurface * normal;
+			}
+			
+			// Move the collision point, then slide along the surface
+			segment.CurrentPosition = safePosition + remainingMotion;
 			
 			
+			Vector2 tangentialVelocity = motion;
+			float velocityIntoSurface = tangentialVelocity.Dot(normal);
+
+			if (velocityIntoSurface < 0)
+			{
+				tangentialVelocity -= velocityIntoSurface * normal;
+			}
 			
-			
-			segment.CurrentPosition = segment.PreviousPosition + safeDistance;
-			segment.PreviousPosition -= motion;
+			segment.PreviousPosition = segment.CurrentPosition - tangentialVelocity;
 			
 		}
 	}
@@ -214,9 +216,17 @@ public partial class Verlet : Node2D
 			// Difference applied in the correct direction
 			Vector2 correction = difference * direction;
 			
-			// Move both segments toward the correction by half
-			currentSegment.CurrentPosition  -= correction * 0.5f;
-			previousSegment.CurrentPosition += correction * 0.5f;
+			// Dont effect the first segment, attached to mouse / player / whatever, shouldnt move
+			if (i == 1)
+			{
+				currentSegment.CurrentPosition -= correction;
+			}
+			else
+			{
+				// Move both segments toward the correction by half
+				currentSegment.CurrentPosition  -= correction * 0.5f;
+				previousSegment.CurrentPosition += correction * 0.5f;
+			}
 		}
 	}
 	
