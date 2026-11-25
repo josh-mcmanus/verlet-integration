@@ -3,22 +3,22 @@ using Godot;
 public partial class RopeVerlet : Node2D
 {
 	[ExportGroup("Rope")]
-	[Export] private int   _numRopeSegments = 1000;
-	[Export] private float _ropeSegmentLength = 1.0f;
+	[Export] private int   _numRopeSegments = 200;
+	[Export] private float _ropeSegmentLength = 5.0f;
 	[Export] private float _ropeWidth         = 5.0f;
-	[Export] private float _ropeElacticity	  = 0.8f;			// Higher = more elastic
+	[Export] private float _ropeElacticity	  = 0.8f;			// Higher = more elastic - this is more like how closely it tries to match the constraints
 	[Export] private Color _ropeColor         = Colors.Yellow;
 	
 	
 	[ExportGroup("Physics")]
-	[Export] private Vector2 _gravityForce    = new(0f, 10f);
+	[Export] private Vector2 _gravityForce    = new(0f, 1500f);
 	[Export] private float   _dampingFactor   = 0.99f;			// Lower = more damping / rope reacts slower
 	[Export] private float   _collisionRadius = 3.0f ;
 	[Export] private float   _bounceFactor    = 1.0f ;			// 0.0 = no bounce, 1.0 = very bouncy
 	
 	
 	[ExportGroup("Constraints")]
-	[Export] private int _numOfConstraintRuns  = 10;
+	[Export] private int _numOfConstraintRuns  = 5;
 	
 	
 	private RopeSegment[] _ropeSegments;
@@ -27,13 +27,13 @@ public partial class RopeVerlet : Node2D
 	
 	private Vector2 _ropeStartPoint;
 	private Vector2 _ropeTargetPosition;
-	private Line2D line;
+	private Line2D   rope;
 	
 	
 	
 	public override void _Ready()
 	{
-        line = new Line2D
+        rope = new Line2D
         {
             Width = _ropeWidth,
 			DefaultColor = _ropeColor,
@@ -42,18 +42,20 @@ public partial class RopeVerlet : Node2D
 			JointMode = Line2D.LineJointMode.Round,
 			Antialiased = true,
         };
-        AddChild(line);
-		
-		_ropeSegments = new RopeSegment[_numRopeSegments];
-		
-		_ropeStartPoint = GetGlobalMousePosition();
-		_collisionShape = new CircleShape2D() { Radius = _collisionRadius };
+		_collisionShape = new CircleShape2D()
+		{
+			Radius = _collisionRadius
+		};
 		_collisionQuery = new PhysicsShapeQueryParameters2D
 		{
 			Shape = _collisionShape,
 			CollideWithAreas = true,
 			CollideWithBodies = true
 		};
+		
+		_ropeSegments   = new RopeSegment[_numRopeSegments];
+		_ropeStartPoint = GetGlobalMousePosition();
+		
 		
 		// Create rope
 		for (int i = 0; i < _numRopeSegments; i++)
@@ -62,6 +64,7 @@ public partial class RopeVerlet : Node2D
 			_ropeStartPoint.Y += _ropeSegmentLength;
 		}
 		
+		AddChild(rope);
 	}
 	
 	
@@ -74,9 +77,9 @@ public partial class RopeVerlet : Node2D
 		for (int i = 0; i < _numOfConstraintRuns; i++)
 		{
 			ApplyConstraints();
-			HandleCollisions();
 		}
 		
+		HandleCollisions();
 		DrawRope();
 	}
 	
@@ -84,11 +87,11 @@ public partial class RopeVerlet : Node2D
 	
 	private void DrawRope()
 	{
-		line.ClearPoints();
+		rope.ClearPoints();
 		
 		for (int i = 0; i < _numRopeSegments; i++)
 		{
-			line.AddPoint(_ropeSegments[i].CurrentPosition);
+			rope.AddPoint(_ropeSegments[i].CurrentPosition);
 		}
 	}
 	
@@ -99,11 +102,13 @@ public partial class RopeVerlet : Node2D
 		for (int i = 0; i < _numRopeSegments; i++)
 		{
 			ref RopeSegment segment = ref _ropeSegments[i];
-			Vector2 velocity = (segment.CurrentPosition - segment.OldPosition) * _dampingFactor;
+			
+			float damping = (float)Mathf.Pow(_dampingFactor, delta * 60.0f);
+            Vector2 velocity = (segment.CurrentPosition - segment.OldPosition) * damping;
 			
 			segment.OldPosition = segment.CurrentPosition;
 			segment.CurrentPosition += velocity;
-			segment.CurrentPosition += _gravityForce * (float)delta;
+			segment.CurrentPosition += _gravityForce * (float)(delta * delta);
 		}
 	}
 	
