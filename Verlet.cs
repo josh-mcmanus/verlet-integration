@@ -1,48 +1,44 @@
-using System;
-using System.Linq;
 using Godot;
 
 public partial class Verlet : Node2D
 {
 	// Rope
-	private int   _numRopeSegments   = 100;
-	private float _ropeSegmentLength = 10.0f;
-	private float _ropeDamping	     = 0.99f;		// 1.0 = less, 0.0 = more
-	private float _ropeWidth         = 5.0f;
-	private uint  _collisionMask	 = 1;
-	private Color _ropeColor         = Colors.Yellow;
+	private int   _numRopeSegments   = 100;				// Number of segments in the rope
+	private float _ropeSegmentLength = 10.0f;			// Length of each rope segment
+	private float _ropeDamping	     = 0.99f;			// Damping factor for the rope, to simulate energy loss over time. 1.0 = no damping, 0.0 = full damping
+	private float _ropeWidth         = 5.0f;			// Width of the rope
+	private uint  _collisionMask	 = 1;				// Collision mask for the rope, to check for collisions with objects
+	private Color _ropeColor         = Colors.Yellow;	// Color of the rope, when drawn
+	private Line2D rope;								// Line2D node used to draw the rope, which is a series of connected segments
 	
-	private RopeSegment[] _ropeSegments;
-	private Vector2 _ropeTargetPosition;
-	private Line2D rope;
+	private RopeSegment[] _ropeSegments;				// Array of rope segments, which are connected together to form the rope
+	private Vector2 _ropeTargetPosition;				// Position of the first segment, which is pinned to the mouse while testing. E.g. could be pinned to a character's hand, or the end of a grapple hook.
 	
 	
 	// Physics
-	private Vector2 _acceleration = new(0, 5000);	// Gravity
-	private int     _numConstraintIterations = 8;
-	private float 	_collisionRadius = 5.0f;
-	private int 	_numSubSteps = 4;				// Number of times per delta, that the physics calculation runs. delta / _numSubSteps
-	private float	_maxStepSpeed = 10f;			// Pixels per sub step
-	
-	
-	// Collision Query
-	private PhysicsShapeQueryParameters2D _query;
-	private Transform2D _queryTransform;
-	private Shape2D _queryShape;
-	private float 	_collisionPadding = 20f;
+	private Vector2 _acceleration = new(0, 5000);			// Acceleration applied to the rope, currently only gravity, but could be wind, or other forces. E.g. (1000, 0) would be a wind to the right
+	private int     _numConstraintIterations = 8;			// Number of times per sub step, that the constraints are solved. More = more accurate, less = faster
+	private float 	_collisionPadding = 20f;				// Padding around the bounding box, to catch nearby objects
+	private float 	_collisionRadius  = 5.0f;				// Radius of the circle used to check for collisions with objects
+	private int 	_numSubSteps = 4;						// Number of times per delta, that the physics calculation runs. delta / _numSubSteps
+	private float	_maxStepSpeed = 10f;					// Total distance a segment can move, in pixels per sub step
+	private PhysicsShapeQueryParameters2D _collisionQuery;	// Query used to check for collisions with objects, using a bounding box around the rope
+	private Transform2D _queryTransform;					// Transform of the bounding box, used to check for collisions with objects
 	
 	
 	// Bounding Box
-	private CachedCollider[] _colliderCache = new CachedCollider[64];
-	private RectangleShape2D _ropeBoundsShape;
-	private Rect2 _ropeBoundsRect;
-	private int   _colliderCacheCount = 0;
-	private bool  _drawBoundingBox = true;
+	private CachedCollider[] _colliderCache = new CachedCollider[64];	// Cache collision objects, so they dont have to be recalculated every frame
+	private RectangleShape2D _ropeBoundsShape;							// Shape of bounding box used to check for collisions with objects
+	private Rect2 _ropeBoundsRect;										// Used to make and draw the bounding box around the rope
+	private int   _colliderCacheCount = 0;								// Number of collision objects in the cache, so it doesnt have to loop through the entire array every frame
+	private bool  _drawBoundingBox = false;								// Draws a red bounding box around the rope, to show the area that is checked for collisions with objects. Useful for debugging.
+	
 	
 	
 	
 	public override void _Ready()
 	{
+		// Setup rope drawing properties
         rope = new Line2D
         {
             Width = _ropeWidth,
@@ -53,26 +49,21 @@ public partial class Verlet : Node2D
 			Antialiased = true,
         };
 		
-		
-		_queryShape = new CircleShape2D
-		{
-			Radius = _collisionRadius,
-		};
-		
-		_query = new PhysicsShapeQueryParameters2D
+		// Setup collision query
+		_collisionQuery = new PhysicsShapeQueryParameters2D
 		{
 			CollideWithAreas = true,
 			CollideWithBodies = true,
 			CollisionMask = _collisionMask,
-			Shape = _queryShape,
 		};
 		
 		
+		// Setup rope
+		_ropeTargetPosition = GetGlobalMousePosition();
+		Vector2 startingPosition = _ropeTargetPosition;
+		
+		// Add segments
 		_ropeSegments = new RopeSegment[_numRopeSegments];
-		
-		
-		// Populate the rope with segments, starting at the mouse position
-		Vector2 startingPosition = GetGlobalMousePosition();
 		
 		for (int i = 0; i < _numRopeSegments; i++)
 		{
@@ -80,7 +71,11 @@ public partial class Verlet : Node2D
 			startingPosition.Y += _ropeSegmentLength;
 		}
 		
+		// Pin segments
+		PinSegment(0, _ropeTargetPosition);
+		PinSegment(_numRopeSegments - 1, new Vector2(500, 500));
 		
+		// Add rope to scene
 		AddChild(rope);
     }
 	
@@ -92,11 +87,23 @@ public partial class Verlet : Node2D
 			QueueRedraw();
 		}
 		
+		
+		// Set pinned segment positions
+		SetPinnedSegmentPosition(0, GetGlobalMousePosition());
+		
+		// E.g. Attached to characters hand
+		// SetPinnedSegmentPosition(0, hand.GlobalPosition);
+		// E.g. End of rope follows grapple hook
+		// SetPinnedSegmentPosition(_numRopeSegments - 1, grappleHook.GlobalPosition);
+		
+		
+		
 		// Collision
-		// Returns a list of all collision objects within the ropes bounding box
 		var stateSpace = GetWorld2D().DirectSpaceState;
 		_colliderCacheCount = 0;
 		
+		
+		// Create bounding box around rope, to check for nearby collision objects
 		Vector2 min = _ropeSegments[0].CurrentPosition;
 		Vector2 max = _ropeSegments[0].CurrentPosition;
 		
@@ -115,18 +122,19 @@ public partial class Verlet : Node2D
 		max += new Vector2(padding, padding);
 		
 		
+		// Setup collision query
 		_ropeBoundsRect  = new Rect2() { Size = max - min, Position = min};
 		_ropeBoundsShape = new RectangleShape2D() { Size = _ropeBoundsRect.Size };
 		_queryTransform  = new Transform2D(0, _ropeBoundsRect.GetCenter());
 		
+		_collisionQuery.Shape = _ropeBoundsShape;
+		_collisionQuery.Transform = _queryTransform;
 		
-		_query.Shape = _ropeBoundsShape;
-		_query.Transform = _queryTransform;
-		
-		var results = stateSpace.IntersectShape(_query);
+		// Get all collision objects within the bounding box
+		var results = stateSpace.IntersectShape(_collisionQuery);
 		
 		
-		// Cache collision data
+		// Calculate and cache collision data
 		foreach (var hit in results)
 		{
 			// Prevent out of bounds exception if there are more collision objects than the array can hold
@@ -170,9 +178,8 @@ public partial class Verlet : Node2D
 		}
 		
 		
-		// Run physics
-		_ropeTargetPosition = GetGlobalMousePosition();
 		
+		// Run physics
 		float subDelta = (float)delta / _numSubSteps;
 		float subDamping = Mathf.Pow(_ropeDamping, 1f / _numSubSteps);
 		
@@ -182,7 +189,7 @@ public partial class Verlet : Node2D
 			
 			for (int y = 0; y < _numConstraintIterations; y++)
 			{
-				Constraints(y % 2 == 1); // Alternate direction of constraint solving each iteration, to prevent bias in one direction
+				ApplyConstraints(y % 2 == 1); // Alternate direction of constraint solving each iteration, to prevent bias in one direction
 				SimulateCollision();
 			}
 		}
@@ -191,28 +198,6 @@ public partial class Verlet : Node2D
 	}
 	
 	
-	// Draw bounding box around rope
-    public override void _Draw()
-    {
-		if (_drawBoundingBox)
-		{
-			DrawRect(_ropeBoundsRect, color:Colors.Red, filled:false, width:1.0f);
-		}
-    }
-	
-	
-	
-	
-	private void DrawRope()
-	{
-		rope.ClearPoints();
-		
-		for (int i = 0; i < _numRopeSegments; i++)
-		{
-			RopeSegment segment = _ropeSegments[i];
-			rope.AddPoint(segment.CurrentPosition);
-		}
-	}
 	
 	
 	
@@ -223,13 +208,12 @@ public partial class Verlet : Node2D
 		
 		for (int i = 0; i < _numRopeSegments; i++)
 		{
-			// Skip root segment
-			if (i == 0)
+			ref RopeSegment segment = ref _ropeSegments[i];
+			
+			if (segment.isPinned)
 			{
 				continue;
 			}
-			
-			ref RopeSegment segment = ref _ropeSegments[i];
 			
 			Vector2 velocity = (segment.CurrentPosition - segment.PreviousPosition) * damping;
 			
@@ -248,11 +232,90 @@ public partial class Verlet : Node2D
 	}
 	
 	
+	
+	// Applies the constraint algorithm to the rope segments, to keep them at a fixed distance from each other.
+	private void ApplyConstraints(bool reverse)
+	{
+		// Pin segments to their pinned positions
+		for (int i = 0; i < _numRopeSegments; i++)
+		{
+			ref RopeSegment segment = ref _ropeSegments[i];
+			if (segment.isPinned)
+			{
+				segment.CurrentPosition  = segment.PinnedPosition;
+				segment.PreviousPosition = segment.PinnedPosition;
+			}
+		}
+		
+		if (!reverse)
+		{
+			for (int i = 1; i < _numRopeSegments; i++)
+			{
+				CalculateConstraint(i);
+			}
+		}
+		else
+		{
+			for (int i = _numRopeSegments - 1; i >= 1; i--)
+			{
+				CalculateConstraint(i);
+			}
+		}
+	}
+	
+	
+	// Calculates the constraint between two rope segments, and moves them to maintain the correct distance between them.
+	private void CalculateConstraint(int i)
+	{
+		ref RopeSegment currentSegment  = ref _ropeSegments[i];
+		ref RopeSegment previousSegment = ref _ropeSegments[i - 1];
+		
+		Vector2 difference = currentSegment.CurrentPosition - previousSegment.CurrentPosition;
+		float distance = difference.Length();
+
+		if (distance <= _ropeSegmentLength || distance == 0)
+		{
+			return;
+		}
+		
+		Vector2 direction = difference / distance;
+		
+		float error = distance - _ropeSegmentLength;
+		Vector2 correction = error * direction;
+		
+		// Apply correction to unpinned segments
+		if (currentSegment.isPinned && previousSegment.isPinned)
+		{
+			return;
+		}
+		else if (currentSegment.isPinned)
+		{
+			previousSegment.CurrentPosition += correction;
+		}
+		else if (previousSegment.isPinned)
+		{
+			currentSegment.CurrentPosition -= correction;
+		}
+		else
+		{
+			currentSegment.CurrentPosition  -= correction * 0.5f;
+			previousSegment.CurrentPosition += correction * 0.5f;
+		}
+	}
+	
+	
+	
+	// Checks if any rope segments are colliding with any collision objects, and moves the segments out of the collision.
 	private void SimulateCollision()
 	{
 		for (int x = 0; x < _ropeSegments.Length; x++)
 		{
 			ref RopeSegment segment = ref _ropeSegments[x];
+			
+			if (segment.isPinned)
+			{
+				continue;
+			}
 			
 			for (int y = 0; y < _colliderCacheCount; y++)
 			{
@@ -305,90 +368,101 @@ public partial class Verlet : Node2D
 	
 	
 	
-	// Checks if every segment is the correct length
-	private void Constraints(bool reverse)
+	
+	
+	// Pins a rope segment to a specific position, so it does not move during the simulation.
+	private void PinSegment(int index, Vector2 position)
 	{
-		_ropeSegments[0].CurrentPosition = _ropeTargetPosition;
-
-		if (!reverse)
-		{
-			for (int i = 1; i < _numRopeSegments; i++)
-			{
-				SolveDistanceConstraint(i);
-			}
-		}
-		else
-		{
-			for (int i = _numRopeSegments - 1; i >= 1; i--)
-			{
-				SolveDistanceConstraint(i);
-			}
-		}
+		ref RopeSegment segment = ref _ropeSegments[index];
+		
+		segment.isPinned = true;
+		segment.PinnedPosition = position;
+		segment.CurrentPosition = position;
+		segment.PreviousPosition = position;
 	}
 	
 	
-	private void SolveDistanceConstraint(int i)
+	// Unpins a rope segment, allowing it to move freely during the simulation.
+	private void UnpinSegment(int index)
 	{
-		ref RopeSegment currentSegment  = ref _ropeSegments[i];
-		ref RopeSegment previousSegment = ref _ropeSegments[i - 1];
-		
-		Vector2 difference = currentSegment.CurrentPosition - previousSegment.CurrentPosition;
-		float distance = difference.Length();
-
-		if (distance <= _ropeSegmentLength || distance == 0)
-		{
-			return;
-		}
-		
-		Vector2 direction = difference / distance;
-		
-		float error = distance - _ropeSegmentLength;
-		Vector2 correction = error * direction;
-
-		if (i == 1)
-		{
-			currentSegment.CurrentPosition -= correction;
-		}
-		else
-		{
-			currentSegment.CurrentPosition  -= correction * 0.5f;
-			previousSegment.CurrentPosition += correction * 0.5f;
-		}
+		_ropeSegments[index].isPinned = false;
+	}
+	
+	
+	// Sets the pinned position of a rope segment, without changing its pinned state. This allows you to move a pinned segment to a new position without unpinning it.
+	private void SetPinnedSegmentPosition(int index, Vector2 position)
+	{
+		_ropeSegments[index].PinnedPosition = position;
 	}
 	
 	
 	
+	
+	
+	// Draws the rope by adding each segment's position to the Line2D node.
+	private void DrawRope()
+	{
+		rope.ClearPoints();
+		
+		for (int i = 0; i < _numRopeSegments; i++)
+		{
+			RopeSegment segment = _ropeSegments[i];
+			rope.AddPoint(segment.CurrentPosition);
+		}
+	}
+	
+	
+	// Draws a red bounding box around the rope, to show the area that is checked for collisions with objects.
+    public override void _Draw()
+    {
+		if (_drawBoundingBox)
+		{
+			DrawRect(_ropeBoundsRect, color:Colors.Red, filled:false, width:1.0f);
+		}
+    }
+	
+	
+	
+	
+	
+	// Represents a segment of the rope, with its current and previous positions, as well as its pinned position and whether it is pinned or not.
 	public struct RopeSegment(Vector2 position)
 	{
 		public Vector2 CurrentPosition  = position;
 		public Vector2 PreviousPosition = position;
+		
+		public Vector2 PinnedPosition = position;
+		public bool	isPinned = false;
 	}
 	
 	
 	// Stores data on a collision object, so it doesnt have to be recalculated every frame, which is expensive
 	public struct CachedCollider()
 	{
+		// Type of collision object, used to determine how to check for collisions with the rope segments
 		public ColliderType Type;
 		
 		// Basically all the required movements to transform the object from (0,0) to its current position
-		public Transform2D  Transform;
+		public Transform2D Transform;
 		
 		// Instead of rotating everything to match the boxes rotation for comparisons, this rotates the box back to 0
 		// Multiplying any point by this gives that points position relative to the box, as if the box was at position (0,0) with 0 rotation
 		// E.g. box = (500, 300) rope = (500, 310) so it would return (0, 10) because from that perspective the rope is only 10 away
 		// Then just multiply by the regular transform to get it back to normal after applying collision movements
-		public Transform2D  InverseTransform; 
+		public Transform2D InverseTransform; 
 		
 		// Half because when comparing if a point is collided, because as above, it is relative to 0,0
 		// Just compare the absolute position, if it is less than the half extents it is inside
 		// E.g. box = (50, 40) point = (-20, 30) the point is inside because the box goes 50 left to right, and 40 up and down
 		// so the absolute is (20, 30) which is less than the box numbers, so it is inside, which is way easier / faster / cheaper to calculate
-		public Vector2      HalfExtents;
+		public Vector2 HalfExtents;
 		
 		// Because the circle rotated is the same, it doesnt need the inverse transform
-		public float        Radius;
+		public float Radius;
 	}
 	
+	
+	// Type of collision object, used to determine how to check for collisions with the rope segments
 	public enum ColliderType
 	{
 		Circle,
