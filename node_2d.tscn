@@ -5,38 +5,65 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_hunv0"]
 size = Vector2(50, 50)
 
+[sub_resource type="CircleShape2D" id="CircleShape2D_hunv0"]
+radius = 3.0
+
 [sub_resource type="CircleShape2D" id="CircleShape2D_7b218"]
 radius = 50.0
 
 [node name="Node2D" type="Node2D" unique_id=1390803140]
 script = ExtResource("1_wtcfe")
 
-[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=400581812]
+[node name="StaticBody2D Square" type="StaticBody2D" parent="." unique_id=400581812]
 position = Vector2(395, 319)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=421288700]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D Square" unique_id=421288700]
 shape = SubResource("RectangleShape2D_hunv0")
 
-[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D" unique_id=2052349965]
+[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D Square" unique_id=2052349965]
 color = Color(1, 0, 0, 1)
 polygon = PackedVector2Array(-25, -25, 25, -25, 25, 25, -25, 25)
 
-[node name="StaticBody2D2" type="StaticBody2D" parent="." unique_id=505324247]
+[node name="StaticBody2D4" type="StaticBody2D" parent="StaticBody2D Square" unique_id=610596225]
+position = Vector2(-24, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D Square/StaticBody2D4" unique_id=669585465]
+shape = SubResource("CircleShape2D_hunv0")
+
+[node name="StaticBody2D5" type="StaticBody2D" parent="StaticBody2D Square" unique_id=1480784671]
+position = Vector2(24, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D Square/StaticBody2D5" unique_id=851728676]
+shape = SubResource("CircleShape2D_hunv0")
+
+[node name="StaticBody2D6" type="StaticBody2D" parent="StaticBody2D Square" unique_id=1579187834]
+position = Vector2(-24, 24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D Square/StaticBody2D6" unique_id=1331413206]
+shape = SubResource("CircleShape2D_hunv0")
+
+[node name="StaticBody2D7" type="StaticBody2D" parent="StaticBody2D Square" unique_id=746794885]
+position = Vector2(24, 24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D Square/StaticBody2D7" unique_id=225531949]
+shape = SubResource("CircleShape2D_hunv0")
+
+[node name="StaticBody2D2 Circle 1" type="StaticBody2D" parent="." unique_id=505324247]
 position = Vector2(795, 352)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D2" unique_id=1654503901]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D2 Circle 1" unique_id=1654503901]
 shape = SubResource("CircleShape2D_7b218")
 
-[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D2" unique_id=1557539137]
+[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D2 Circle 1" unique_id=1557539137]
 color = Color(0, 0, 1, 1)
 polygon = PackedVector2Array(0, -50, 13, -48, 25, -43, 35, -35, 43, -25, 48, -13, 50, 0, 48, 13, 43, 25, 35, 35, 25, 43, 13, 48, 0, 50, -13, 48, -25, 43, -35, 35, -43, 25, -48, 13, -50, 0, -48, -13, -43, -25, -35, -35, -25, -43, -13, -48)
 
-[node name="StaticBody2D3" type="StaticBody2D" parent="." unique_id=834131992]
+[node name="StaticBody2D3 Circle 2" type="StaticBody2D" parent="." unique_id=834131992]
 position = Vector2(601, 112)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D3" unique_id=1244057555]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D3 Circle 2" unique_id=1244057555]
 shape = SubResource("CircleShape2D_7b218")
 
-[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D3" unique_id=710671599]
+[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D3 Circle 2" unique_id=710671599]
 color = Color(0, 0, 1, 1)
 polygon = PackedVector2Array(0, -50, 13, -48, 25, -43, 35, -35, 43, -25, 48, -13, 50, 0, 48, 13, 43, 25, 35, 35, 25, 43, 13, 48, 0, 50, -13, 48, -25, 43, -35, 35, -43, 25, -48, 13, -50, 0, -48, -13, -43, -25, -35, -35, -25, -43, -13, -48)
