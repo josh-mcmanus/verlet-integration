@@ -18,10 +18,11 @@ public partial class Verlet : Node2D
 	
 	
 	// Physics
-	private Vector2 _acceleration = new(0, 10000); // Gravity
+	private Vector2 _acceleration = new(0, 5000);	// Gravity
 	private int     _numConstraintIterations = 8;
 	private float 	_collisionRadius = 5.0f;
 	private int 	_numSubSteps = 4;				// Number of times per delta, that the physics calculation runs. delta / _numSubSteps
+	private float	_maxStepSpeed = 10f;			// Pixels per sub step
 	
 	
 	// Collision Query
@@ -92,7 +93,7 @@ public partial class Verlet : Node2D
 		}
 		
 		// Collision
-		// Returns a list of all collision objects within the ropes bounding box (minimum area that fully surrounds the rope)
+		// Returns a list of all collision objects within the ropes bounding box
 		var stateSpace = GetWorld2D().DirectSpaceState;
 		_colliderCacheCount = 0;
 		
@@ -172,14 +173,16 @@ public partial class Verlet : Node2D
 		// Run physics
 		_ropeTargetPosition = GetGlobalMousePosition();
 		
-		double subDelta = delta / _numSubSteps;
+		float subDelta = (float)delta / _numSubSteps;
+		float subDamping = Mathf.Pow(_ropeDamping, 1f / _numSubSteps);
+		
 		for (int x = 0; x < _numSubSteps; x++)
 		{
-			SimulateRope(subDelta);
+			SimulateRope(subDelta, subDamping);
 			
 			for (int y = 0; y < _numConstraintIterations; y++)
 			{
-				Constraints();
+				Constraints(y % 2 == 1); // Alternate direction of constraint solving each iteration, to prevent bias in one direction
 				SimulateCollision();
 			}
 		}
@@ -213,8 +216,11 @@ public partial class Verlet : Node2D
 	
 	
 	
-	private void SimulateRope(double delta)
+	private void SimulateRope(float delta, float damping)
 	{
+		Vector2 accelerationStep = _acceleration * (delta * delta);
+		float   maxSpeedSqr = _maxStepSpeed * _maxStepSpeed;
+		
 		for (int i = 0; i < _numRopeSegments; i++)
 		{
 			// Skip root segment
@@ -225,13 +231,20 @@ public partial class Verlet : Node2D
 			
 			ref RopeSegment segment = ref _ropeSegments[i];
 			
-			Vector2 velocity = (segment.CurrentPosition - segment.PreviousPosition) * _ropeDamping;
-			Vector2 newPosition = segment.CurrentPosition + velocity + _acceleration * (float)(delta * delta);
+			Vector2 velocity = (segment.CurrentPosition - segment.PreviousPosition) * damping;
+			
+			// Limit speed
+			float speedSqr = velocity.LengthSquared();
+			if (speedSqr > maxSpeedSqr)
+			{
+				velocity *= _maxStepSpeed / Mathf.Sqrt(speedSqr);
+			}
+			
+			Vector2 newPosition = segment.CurrentPosition + velocity + accelerationStep;
 			
 			segment.PreviousPosition = segment.CurrentPosition;
 			segment.CurrentPosition  = newPosition;
 		}
-		
 	}
 	
 	
@@ -260,7 +273,7 @@ public partial class Verlet : Node2D
 				}
 				else if (collider.Type == ColliderType.Box)
 				{
-					// Convert segment position to be relative to box
+					// Convert segment position relative to box
 					Vector2 localPos = collider.InverseTransform * segment.CurrentPosition;
 					Vector2 bounds = collider.HalfExtents + new Vector2(_ropeWidth, _ropeWidth);
 					
@@ -293,68 +306,29 @@ public partial class Verlet : Node2D
 	
 	
 	// Checks if every segment is the correct length
-	private void Constraints()
+	private void Constraints(bool reverse)
 	{
 		_ropeSegments[0].CurrentPosition = _ropeTargetPosition;
 
-
-		// Solve from root to bottom
-		for (int i = 0; i < _numRopeSegments; i++)
+		if (!reverse)
 		{
-			SolveDistanceConstraint(i);
+			for (int i = 1; i < _numRopeSegments; i++)
+			{
+				SolveDistanceConstraint(i);
+			}
 		}
-
-		for (int i = _numRopeSegments - 1; i >= 1; i--)
+		else
 		{
-			SolveDistanceConstraint(i);
+			for (int i = _numRopeSegments - 1; i >= 1; i--)
+			{
+				SolveDistanceConstraint(i);
+			}
 		}
-		
-		_ropeSegments[0].CurrentPosition = _ropeTargetPosition;
-		
-		// for (int i = 1; i < _numRopeSegments; i++)
-		// {
-		// 	ref RopeSegment currentSegment  = ref _ropeSegments[i];
-		// 	ref RopeSegment previousSegment = ref _ropeSegments[i - 1];
-			
-		// 	float distance = currentSegment.CurrentPosition.DistanceTo(previousSegment.CurrentPosition);
-			
-		// 	// Segment length is valid
-		// 	if (distance <= _ropeSegmentLength)
-		// 	{
-		// 		continue;
-		// 	}
-			
-		// 	// Vector pointing from first segment to the second
-		// 	Vector2 direction = (currentSegment.CurrentPosition - previousSegment.CurrentPosition).Normalized();
-			
-		// 	float difference = distance - _ropeSegmentLength;
-		// 	Vector2 correction = difference * direction;
-			
-		// 	// Dont effect the first segment, attached to mouse / player / whatever, shouldnt move
-		// 	if (i == 1)
-		// 	{
-		// 		currentSegment.CurrentPosition -= correction;
-		// 	}
-		// 	else
-		// 	{
-		// 		// Move both segments toward the correction by half
-		// 		currentSegment.CurrentPosition  -= correction * 0.5f;
-		// 		previousSegment.CurrentPosition += correction * 0.5f;
-		// 	}
-		// }
 	}
+	
 	
 	private void SolveDistanceConstraint(int i)
 	{
-		if (i < 1)
-		{
-			return;
-		}
-		if (i > _numRopeSegments)
-		{
-			return;
-		}
-		
 		ref RopeSegment currentSegment  = ref _ropeSegments[i];
 		ref RopeSegment previousSegment = ref _ropeSegments[i - 1];
 		
@@ -391,6 +365,7 @@ public partial class Verlet : Node2D
 	}
 	
 	
+	// Stores data on a collision object, so it doesnt have to be recalculated every frame, which is expensive
 	public struct CachedCollider()
 	{
 		public ColliderType Type;
