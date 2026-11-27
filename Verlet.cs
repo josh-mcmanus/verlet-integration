@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 public partial class Verlet : Node2D
@@ -12,7 +13,7 @@ public partial class Verlet : Node2D
 	private Line2D rope;								// Line2D node used to draw the rope, which is a series of connected segments
 	
 	private RopeSegment[] _ropeSegments;				// Array of rope segments, which are connected together to form the rope
-	private Vector2 _ropeTargetPosition;				// Position of the first segment, which is pinned to the mouse while testing. E.g. could be pinned to a character's hand, or the end of a grapple hook.
+	private Vector2 _ropeTargetPosition;				// Position of the first segment, set in physicsProcess. E.g. could be pinned to a character's hand, or the end of a grapple hook.
 	
 	
 	// Physics
@@ -89,7 +90,9 @@ public partial class Verlet : Node2D
 		
 		
 		// Set pinned segment positions
+		// First segment follows mouse position, last segment is pinned to the mouse position with right click
 		SetPinnedSegmentPosition(0, GetGlobalMousePosition());
+		SetPinnedSegmentPosition(_numRopeSegments - 1, Input.IsMouseButtonPressed(MouseButton.Right) ? GetGlobalMousePosition() : _ropeSegments[_numRopeSegments - 1].PinnedPosition);
 		
 		// E.g. Attached to characters hand
 		// SetPinnedSegmentPosition(0, hand.GlobalPosition);
@@ -200,7 +203,7 @@ public partial class Verlet : Node2D
 	
 	
 	
-	
+	// Simulates the rope by applying acceleration and damping to each segment, and moving them based on their previous position.
 	private void SimulateRope(float delta, float damping)
 	{
 		Vector2 accelerationStep = _acceleration * (delta * delta);
@@ -247,6 +250,7 @@ public partial class Verlet : Node2D
 			}
 		}
 		
+		// Alternate direction of constraint solving each iteration, to prevent bias in one direction
 		if (!reverse)
 		{
 			for (int i = 1; i < _numRopeSegments; i++)
