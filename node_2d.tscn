@@ -48,16 +48,6 @@ position = Vector2(24, 24)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D Square/StaticBody2D7" unique_id=225531949]
 shape = SubResource("CircleShape2D_hunv0")
 
-[node name="StaticBody2D2 Circle 1" type="StaticBody2D" parent="." unique_id=505324247]
-position = Vector2(795, 352)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D2 Circle 1" unique_id=1654503901]
-shape = SubResource("CircleShape2D_7b218")
-
-[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D2 Circle 1" unique_id=1557539137]
-color = Color(0, 0, 1, 1)
-polygon = PackedVector2Array(0, -50, 13, -48, 25, -43, 35, -35, 43, -25, 48, -13, 50, 0, 48, 13, 43, 25, 35, 35, 25, 43, 13, 48, 0, 50, -13, 48, -25, 43, -35, 35, -43, 25, -48, 13, -50, 0, -48, -13, -43, -25, -35, -35, -25, -43, -13, -48)
-
 [node name="StaticBody2D3 Circle 2" type="StaticBody2D" parent="." unique_id=834131992]
 position = Vector2(601, 112)
 
@@ -65,5 +55,15 @@ position = Vector2(601, 112)
 shape = SubResource("CircleShape2D_7b218")
 
 [node name="Polygon2D" type="Polygon2D" parent="StaticBody2D3 Circle 2" unique_id=710671599]
+color = Color(0, 0, 1, 1)
+polygon = PackedVector2Array(0, -50, 13, -48, 25, -43, 35, -35, 43, -25, 48, -13, 50, 0, 48, 13, 43, 25, 35, 35, 25, 43, 13, 48, 0, 50, -13, 48, -25, 43, -35, 35, -43, 25, -48, 13, -50, 0, -48, -13, -43, -25, -35, -35, -25, -43, -13, -48)
+
+[node name="StaticBody2D2 Circle 1" type="StaticBody2D" parent="." unique_id=505324247]
+position = Vector2(795, 352)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D2 Circle 1" unique_id=1654503901]
+shape = SubResource("CircleShape2D_7b218")
+
+[node name="Polygon2D" type="Polygon2D" parent="StaticBody2D2 Circle 1" unique_id=1557539137]
 color = Color(0, 0, 1, 1)
 polygon = PackedVector2Array(0, -50, 13, -48, 25, -43, 35, -35, 43, -25, 48, -13, 50, 0, 48, 13, 43, 25, 35, 35, 25, 43, 13, 48, 0, 50, -13, 48, -25, 43, -35, 35, -43, 25, -48, 13, -50, 0, -48, -13, -43, -25, -35, -35, -25, -43, -13, -48)

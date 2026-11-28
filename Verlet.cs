@@ -4,35 +4,36 @@ using Godot;
 public partial class Verlet : Node2D
 {
 	// Rope
-	private int   _numRopeSegments   = 100;				// Number of segments in the rope
-	private float _ropeSegmentLength = 10.0f;			// Length of each rope segment
-	private float _ropeDamping	     = 0.99f;			// Damping factor for the rope, to simulate energy loss over time. 1.0 = no damping, 0.0 = full damping
-	private float _ropeWidth         = 5.0f;			// Width of the rope
-	private uint  _collisionMask	 = 1;				// Collision mask for the rope, to check for collisions with objects
-	private Color _ropeColor         = Colors.Yellow;	// Color of the rope, when drawn
-	private Line2D rope;								// Line2D node used to draw the rope, which is a series of connected segments
+	private readonly int   _numRopeSegments = 100;			// Number of segments in the rope
+	private readonly float _ropeSegmentLength = 10.0f;			// Length of each rope segment
+	private readonly float _ropeDamping = 0.99f;			// Damping factor for the rope, to simulate energy loss over time. 1.0 = no damping, 0.0 = full damping
+	private readonly float _ropeWidth = 5.0f;			// Width of the rope
+	private readonly uint  _collisionMask = 1;				// Collision mask for the rope, to check for collisions with objects
+	private readonly Color _ropeColor = Colors.Yellow;	// Color of the rope, when drawn
 	
-	private RopeSegment[] _ropeSegments;				// Array of rope segments, which are connected together to form the rope
-	private Vector2 _ropeTargetPosition;				// Position of the first segment, set in physicsProcess. E.g. could be pinned to a character's hand, or the end of a grapple hook.
+	private RopeSegment[] _ropeSegments;						// Array of rope segments, which are connected together to form the rope
+	private Vector2 _ropeTargetPosition;						// Position of the first segment, set in physicsProcess. E.g. could be pinned to a character's hand, or the end of a grapple hook
+	private Line2D rope;										// Line2D node used to draw the rope, which is a series of connected segments
 	
 	
 	// Physics
-	private Vector2 _acceleration = new(0, 5000);			// Acceleration applied to the rope, currently only gravity, but could be wind, or other forces. E.g. (1000, 0) would be a wind to the right
-	private int     _numConstraintIterations = 8;			// Number of times per sub step, that the constraints are solved. More = more accurate, less = faster
-	private float 	_collisionPadding = 20f;				// Padding around the bounding box, to catch nearby objects
-	private float 	_collisionRadius  = 5.0f;				// Radius of the circle used to check for collisions with objects
-	private int 	_numSubSteps = 4;						// Number of times per delta, that the physics calculation runs. delta / _numSubSteps
-	private float	_maxStepSpeed = 10f;					// Total distance a segment can move, in pixels per sub step
-	private PhysicsShapeQueryParameters2D _collisionQuery;	// Query used to check for collisions with objects, using a bounding box around the rope
-	private Transform2D _queryTransform;					// Transform of the bounding box, used to check for collisions with objects
+	private readonly int     _numConstraintIterations = 8;		// Number of times per sub step, that the constraints are solved. More = more accurate, less = faster
+	private readonly float 	 _collisionPadding = 20f;			// Padding around the bounding box, to catch nearby objects
+	private readonly float 	 _collisionRadius = 5.0f;			// Radius of the circle used to check for collisions with objects
+	private readonly int 	 _numSubSteps = 4;					// Number of times per delta, that the physics calculation runs. delta / _numSubSteps
+	private readonly float	 _maxStepSpeed = 10f;				// Total distance a segment can move, in pixels per sub step
+	
+	private Vector2 _acceleration = new(0, 5000);				// Acceleration applied to the rope, currently only gravity, but could be wind, or other forces. E.g. (1000, 0) would be a wind to the right
+	private PhysicsShapeQueryParameters2D _collisionQuery;		// Query used to check for collisions with objects, using a bounding box around the rope
+	private Transform2D _queryTransform;						// Transform of the bounding box, used to check for collisions with objects
 	
 	
 	// Bounding Box
-	private CachedCollider[] _colliderCache = new CachedCollider[64];	// Cache collision objects, so they dont have to be recalculated every frame
+	private CachedCollider[] _colliderCache = new CachedCollider[64];	// Cache collision objects, so they dont have to be recalculated
 	private RectangleShape2D _ropeBoundsShape;							// Shape of bounding box used to check for collisions with objects
 	private Rect2 _ropeBoundsRect;										// Used to make and draw the bounding box around the rope
 	private int   _colliderCacheCount = 0;								// Number of collision objects in the cache, so it doesnt have to loop through the entire array every frame
-	private bool  _drawBoundingBox = false;								// Draws a red bounding box around the rope, to show the area that is checked for collisions with objects. Useful for debugging.
+	private readonly bool _drawBoundingBox = false;					 	// Draws a red bounding box around the rope, to show the area that is checked for collisions with objects
 	
 	
 	
@@ -172,7 +173,7 @@ public partial class Verlet : Node2D
 				{
 					Type = ColliderType.Box,
 					Transform = globalXform,
-					InverseTransform = globalXform.AffineInverse(), // Transform without rotation
+					InverseTransform = globalXform.AffineInverse(),
 					HalfExtents = rect.Size * 0.5f
 				};
 				
@@ -184,11 +185,12 @@ public partial class Verlet : Node2D
 		
 		// Run physics
 		float subDelta = (float)delta / _numSubSteps;
+		float subDeltaSqr = subDelta * subDelta;
 		float subDamping = Mathf.Pow(_ropeDamping, 1f / _numSubSteps);
 		
 		for (int x = 0; x < _numSubSteps; x++)
 		{
-			SimulateRope(subDelta, subDamping);
+			SimulateRope(subDeltaSqr, subDamping);
 			
 			for (int y = 0; y < _numConstraintIterations; y++)
 			{
@@ -204,9 +206,9 @@ public partial class Verlet : Node2D
 	
 	
 	// Simulates the rope by applying acceleration and damping to each segment, and moving them based on their previous position.
-	private void SimulateRope(float delta, float damping)
+	private void SimulateRope(float subDeltaSqr, float damping)
 	{
-		Vector2 accelerationStep = _acceleration * (delta * delta);
+		Vector2 accelerationStep = _acceleration * subDeltaSqr;
 		float   maxSpeedSqr = _maxStepSpeed * _maxStepSpeed;
 		
 		for (int i = 0; i < _numRopeSegments; i++)
@@ -276,7 +278,8 @@ public partial class Verlet : Node2D
 		
 		Vector2 difference = currentSegment.CurrentPosition - previousSegment.CurrentPosition;
 		float distance = difference.Length();
-
+		
+		//Prevent rope from stretching, and division by zero error
 		if (distance <= _ropeSegmentLength || distance == 0)
 		{
 			return;
@@ -377,6 +380,8 @@ public partial class Verlet : Node2D
 	// Pins a rope segment to a specific position, so it does not move during the simulation.
 	private void PinSegment(int index, Vector2 position)
 	{
+		if (index < 0 || index >= _numRopeSegments) return;
+		
 		ref RopeSegment segment = ref _ropeSegments[index];
 		
 		segment.isPinned = true;
